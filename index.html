@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Altavoz</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#141619">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: consola de sonido sobria, en vivo
+   IDEA: un canal de mezcla: entrada → procesado → salida
+   PICTURE: botón circular grande con anillo de nivel
+   COLOUR and TYPE: grafito + verde "en vivo", Manrope
+   LAYOUT: botón y medidor arriba, ajustes en columnas debajo */
+:root{color-scheme:dark;--bg:#141619;--panel:#1c1f23;--line:#2a2e34;--ink:#e8eaed;--mut:#8b9199;--g:#2ee67a;--gd:#1a7a44;--red:#ff5a4e;--amb:#ffb020}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:980px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px)}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 4px;font-weight:800}
+.sub{color:var(--mut);margin:0 0 28px}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--g);outline-offset:3px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Altavoz</h1>
+<p class="sub">Micrófono → bocinas, en tiempo real. <button class="btn" id="install" hidden style="margin-left:8px;min-height:36px">Instalar app</button></p>
+
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:clamp(20px,3vw,36px)}
+.btnwrap{position:relative;aspect-ratio:1;max-width:300px;width:100%;margin:0 auto}
+.btnwrap svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+#big{position:absolute;inset:14%;border-radius:50%;border:0;cursor:pointer;background:radial-gradient(circle at 35% 30%,#2b3037,#16181b);box-shadow:inset 0 2px 0 #3a4048,0 12px 30px #0008;display:grid;place-items:center;text-align:center;transition:background .15s;touch-action:none;user-select:none}
+#big.on{background:radial-gradient(circle at 35% 30%,#3df08c,#14904c);box-shadow:inset 0 2px 0 #8ff7b9,0 0 40px #2ee67a55}
+#big.trip{background:radial-gradient(circle at 35% 30%,#ff7b70,#a8241b)}
+#big b{display:block;font-size:clamp(20px,3vw,26px);font-weight:800}
+#big span{font-size:13px;opacity:.8}
+.info{display:grid;gap:16px}
+.meter{height:18px;background:#0d0f11;border-radius:9px;overflow:hidden;position:relative;border:1px solid var(--line)}
+.meter i{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,var(--g) 70%,var(--amb) 85%,var(--red));border-radius:9px}
+.meter s{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--amb);left:25%;text-decoration:none}
+.meter u{position:absolute;top:0;bottom:0;width:2px;background:#fff;left:0;text-decoration:none}
+.row{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--mut);flex-wrap:wrap}
+.row strong{color:var(--ink);font-weight:600;white-space:nowrap}
+#status{font-weight:600;font-size:15px;padding:10px 14px;border-radius:10px;background:#0d0f11;border:1px solid var(--line)}
+#status.ok{color:var(--g)}#status.warn{color:var(--amb)}#status.err{color:var(--red)}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:#0d0f11;border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px}
+.seg button{border:0;background:none;border-radius:9px;min-height:40px;cursor:pointer;color:var(--mut);font-weight:600}
+.seg button.sel{background:var(--panel);color:var(--g);box-shadow:0 0 0 1px var(--line)}
+@media(max-width:700px){.stage{grid-template-columns:1fr}}
+</style>
+<section class="stage">
+  <div class="btnwrap">
+    <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#2a2e34" stroke-width="5"/><circle id="ring" cx="50" cy="50" r="46" fill="none" stroke="#2ee67a" stroke-width="5" stroke-linecap="round" stroke-dasharray="289" stroke-dashoffset="289"/></svg>
+    <button id="big" aria-live="polite"><div><b id="bigT">Iniciar</b><span id="bigS">Clic para activar el audio</span></div></button>
+  </div>
+  <div class="info">
+    <div id="status">Detenido</div>
+    <div class="seg" role="group" aria-label="Modo">
+      <button id="mOpen" class="sel">Abierto</button>
+      <button id="mPtt">Push-to-talk</button>
+    </div>
+    <div>
+      <div class="row" style="margin-bottom:6px"><span>Nivel del micrófono</span><strong id="db">— dB</strong></div>
+      <div class="meter"><i id="bar"></i><u id="peak"></u><s id="thMk" title="Umbral de la puerta de ruido"></s></div>
+    </div>
+    <div class="row"><span>Latencia estimada</span><strong id="lat">—</strong></div>
+    <div class="row"><span>Tecla push-to-talk</span><strong id="keyLbl">Espacio</strong></div>
+  </div>
+</section>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;margin-top:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px;display:grid;gap:14px;align-content:start}
+.card h2{font-size:17px;margin:0;font-weight:800}
+label.f{display:grid;gap:6px;font-size:14px;color:var(--mut)}
+select{min-height:44px;background:#0d0f11;border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px}
+input[type=range]{width:100%;accent-color:var(--g);height:32px}
+.tg{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;cursor:pointer;font-size:15px}
+.tg small{display:block;color:var(--mut);font-size:13px}
+.tg input{appearance:none;width:44px;height:26px;border-radius:13px;background:#3a3f46;position:relative;flex:none;cursor:pointer;transition:background .15s}
+.tg input::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.tg input:checked{background:var(--gd)}.tg input:checked::after{left:21px}
+.btn{min-height:44px;border-radius:10px;border:1px solid var(--line);background:#0d0f11;cursor:pointer;padding:0 16px;font-weight:600}
+.btn.wait{border-color:var(--g);color:var(--g)}
+.note{font-size:13px;color:var(--mut);margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;min-height:28px;align-items:center}
+.chips b{font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;background:#0d0f11;border:1px solid var(--gd);color:var(--g);white-space:nowrap}
+.sep{border-top:1px solid var(--line);margin:4px 0}
+</style>
+<div class="grid">
+  <section class="card">
+    <h2>Dispositivos</h2>
+    <label class="f">Micrófono<select id="inSel"><option>Activa el canal para ver la lista</option></select></label>
+    <label class="f">Salida (bocinas)<select id="outSel"><option>Predeterminada del sistema</option></select></label>
+    <p class="note" id="outNote"></p>
+  </section>
+  <section class="card">
+    <h2>Volumen</h2>
+    <label class="f"><span class="row"><span>Ganancia</span><strong id="gV">100 %</strong></span><input type="range" id="gain" min="0" max="300" step="5" value="100"></label>
+    <label class="f"><span class="row"><span>Volumen de salida</span><strong id="vV">80 %</strong></span><input type="range" id="vol" min="0" max="100" step="1" value="80"></label>
+  </section>
+  <section class="card">
+    <h2>Anti-retroalimentación</h2>
+    <label class="tg"><span>Cancelación de eco<small>Reduce el sonido de las bocinas que vuelve al mic</small></span><input type="checkbox" id="ec" checked></label>
+    <label class="tg"><span>Supresión de ruido</span><input type="checkbox" id="ns" checked></label>
+    <label class="tg"><span>Control automático de ganancia</span><input type="checkbox" id="agc"></label>
+    <label class="tg"><span>Filtro de graves (85 Hz)<small>Quita zumbidos y golpes</small></span><input type="checkbox" id="hp" checked></label>
+    <label class="tg"><span>Limitador<small>Evita picos que saturen las bocinas</small></span><input type="checkbox" id="lim" checked></label>
+    <div class="sep"></div>
+    <label class="tg"><span>Supresor automático de acople<small>Detecta el tono que se realimenta y lo filtra sin cortar tu voz</small></span><input type="checkbox" id="afs" checked></label>
+    <div class="row"><span>Filtros activos (máx. 8)</span><button class="btn" id="afsReset" style="min-height:36px">Reiniciar</button></div>
+    <div class="chips" id="chips"><span class="note">Ninguno todavía</span></div>
+    <div class="sep"></div>
+    <label class="tg"><span>Puerta de ruido<small>Cierra la salida cuando no hablas, para que el sonido de la sala no circule</small></span><input type="checkbox" id="ng" checked></label>
+    <label class="f"><span class="row"><span>Umbral de la puerta</span><strong id="thV">-45 dB</strong></span><input type="range" id="th" min="-70" max="-15" step="1" value="-45"></label>
+    <div class="sep"></div>
+    <label class="tg"><span>Corte de emergencia<small>Silencia todo si el pitido continúa pese a los filtros</small></span><input type="checkbox" id="fb" checked></label>
+  </section>
+  <section class="card">
+    <h2>Push-to-talk</h2>
+    <p class="note">En modo push-to-talk, mantén pulsada la tecla o el botón grande para hablar. La tecla funciona con esta ventana enfocada.</p>
+    <button class="btn" id="keyBtn">Cambiar tecla</button>
+    <p class="note">Consejo: aleja el micrófono de las bocinas y no lo apuntes hacia ellas.</p>
+  </section>
+</div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const S={mode:'open',gain:100,vol:80,ec:true,ns:true,agc:false,hp:true,lim:true,fb:true,key:'Space',keyName:'Espacio',inId:'',outId:'',afs:true,ng:true,th:-45};
+try{Object.assign(S,JSON.parse(localStorage.getItem('canalVoz')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('canalVoz',JSON.stringify(S))}catch(e){}};
+
+let ctx,stream,src,hpF,inG,ngG,notches=[],ngUntil=0,ngOn=true,fbIdx=-1,gate,comp,outG,an,msd,audioEl,running=false,open=false,held=false,tripped=false,capKey=false,fbT=0,peak=0,peakT=0;
+const big=$('big'),st=$('status');
+const setStatus=(t,c)=>{st.textContent=t;st.className=c||''};
+
+// restaurar UI
+['ec','ns','agc','hp','lim','fb','afs','ng'].forEach(k=>{$(k).checked=S[k]});
+const paintTh=()=>{$('th').value=S.th;$('thV').textContent=S.th+' dB';$('thMk').style.left=((S.th+60)/60*100)+'%';$('thMk').style.display=S.ng?'':'none'};paintTh();
+$('gain').value=S.gain;$('vol').value=S.vol;$('gV').textContent=S.gain+' %';$('vV').textContent=S.vol+' %';$('keyLbl').textContent=S.keyName;
+const paintMode=()=>{$('mOpen').classList.toggle('sel',S.mode==='open');$('mPtt').classList.toggle('sel',S.mode==='ptt')};paintMode();
+
+const canSinkCtx=typeof AudioContext!=='undefined'&&'setSinkId' in AudioContext.prototype;
+const canSinkEl='setSinkId' in HTMLMediaElement.prototype;
+if(!canSinkCtx&&!canSinkEl)$('outNote').textContent='En el celular sale por el dispositivo activo del sistema (Bluetooth o bocina). Conéctalo antes de iniciar.';
+
+async function getStream(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:S.inId?{exact:S.inId}:undefined,echoCancellation:S.ec,noiseSuppression:S.ns,autoGainControl:S.agc,channelCount:1,latency:0}});
+  if(src)src.disconnect();
+  src=ctx.createMediaStreamSource(stream);src.connect(hpF);
+}
+
+async function start(){
+  try{
+    ctx=new AudioContext({latencyHint:'interactive'});
+    hpF=ctx.createBiquadFilter();hpF.type='highpass';hpF.Q.value=0.7;
+    inG=ctx.createGain();gate=ctx.createGain();gate.gain.value=0;
+    comp=ctx.createDynamicsCompressor();comp.knee.value=0;comp.attack.value=0.002;comp.release.value=0.12;
+    outG=ctx.createGain();
+    an=ctx.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=0.2;
+    ngG=ctx.createGain();
+    notches=Array.from({length:8},()=>{const f=ctx.createBiquadFilter();f.type='peaking';f.frequency.value=1000;f.Q.value=25;f.gain.value=0;f.used=0;return f});
+    hpF.connect(inG);inG.connect(an);inG.connect(ngG);
+    notches.reduce((a,f)=>(a.connect(f),f),ngG).connect(gate);gate.connect(comp);comp.connect(outG);
+    if(canSinkCtx||!canSinkEl)outG.connect(ctx.destination);
+    else{msd=ctx.createMediaStreamDestination();outG.connect(msd);audioEl=new Audio();audioEl.srcObject=msd.stream;audioEl.play().catch(()=>{})}
+    applyParams();
+    await getStream();
+    running=true;await listDevices();await setOut();
+    setOpen(S.mode==='open');loop();keepAwake();
+  }catch(e){
+    setStatus(e.name==='NotAllowedError'?'Permiso de micrófono denegado. Actívalo en el candado de la barra de direcciones.':'No se pudo iniciar: '+e.message,'err');
+    if(ctx)ctx.close();ctx=null;
+  }
+}
+
+function applyParams(){
+  if(!ctx)return;const t=ctx.currentTime;
+  hpF.frequency.setTargetAtTime(S.hp?85:10,t,.02);
+  inG.gain.setTargetAtTime(S.gain/100,t,.02);
+  outG.gain.setTargetAtTime((S.vol/100)**1.5,t,.02);
+  comp.threshold.setValueAtTime(S.lim?-8:0,t);comp.ratio.setValueAtTime(S.lim?20:1,t);
+}
+
+async function listDevices(){
+  const d=await navigator.mediaDevices.enumerateDevices();
+  const fill=(sel,kind,cur)=>{sel.innerHTML='';d.filter(x=>x.kind===kind).forEach((x,i)=>{const o=document.createElement('option');o.value=x.deviceId;o.textContent=x.label||(kind==='audioinput'?'Micrófono ':'Salida ')+(i+1);if(x.deviceId===cur)o.selected=true;sel.appendChild(o)})};
+  fill($('inSel'),'audioinput',S.inId||stream?.getAudioTracks()[0]?.getSettings().deviceId);
+  fill($('outSel'),'audiooutput',S.outId||'default');
+  if(!$('outSel').options.length){const o=document.createElement('option');o.textContent='Predeterminada del sistema';$('outSel').appendChild(o)}
+}
+
+async function setOut(){
+  if(!S.outId)return;
+  try{if(canSinkCtx)await ctx.setSinkId(S.outId==='default'?'':S.outId);else if(audioEl)await audioEl.setSinkId(S.outId)}
+  catch(e){$('outNote').textContent='No se pudo usar esa salida: '+e.message}
+}
+
+function setOpen(v){
+  if(!ctx)return;
+  open=v&&!tripped;
+  gate.gain.setTargetAtTime(open?1:0,ctx.currentTime,.015);
+  big.classList.toggle('on',open);big.classList.toggle('trip',tripped);
+  if(tripped){$('bigT').textContent='Cortado';$('bigS').textContent='Clic para reanudar';setStatus('Posible pitido detectado: canal silenciado','warn');return}
+  if(S.mode==='ptt'){$('bigT').textContent=open?'Hablando':'Mantén';$('bigS').textContent=open?'Suelta para callar':'pulsado o usa '+S.keyName}
+  else{$('bigT').textContent=open?'En vivo':'Silenciado';$('bigS').textContent=open?'Clic para silenciar':'Clic para activar'}
+  setStatus(open?'Transmitiendo a las bocinas':'Canal abierto, salida silenciada',open?'ok':'');
+}
+
+function loop(){
+  if(!running)return;
+  const td=new Float32Array(an.fftSize);an.getFloatTimeDomainData(td);
+  let s=0;for(const v of td)s+=v*v;const rms=Math.sqrt(s/td.length);
+  const db=Math.max(-60,20*Math.log10(rms||1e-6));
+  const pct=(db+60)/60*100;
+  $('bar').style.width=pct+'%';$('db').textContent=db<=-60?'— dB':db.toFixed(0)+' dB';
+  const now=performance.now();if(pct>peak||now-peakT>1200){peak=pct;peakT=now}$('peak').style.left='calc('+peak+'% - 2px)';
+  $('ring').setAttribute('stroke-dashoffset',289-289*pct/100);
+  $('ring').setAttribute('stroke',pct>88?'#ff5a4e':pct>75?'#ffb020':'#2ee67a');
+  // puerta de ruido: abre con la voz, cierra 350 ms después del silencio
+  let want=true;
+  if(S.ng){if(db>S.th)ngUntil=now+350;want=now<ngUntil}
+  if(want!==ngOn){ngOn=want;ngG.gain.setTargetAtTime(want?1:0,ctx.currentTime,want?.005:.06)}
+  // detector de acople: tono estrecho, fuerte y sostenido
+  if((S.afs||S.fb)&&open&&ngOn){
+    const fd=new Float32Array(an.frequencyBinCount);an.getFloatFrequencyData(fd);
+    const hz=ctx.sampleRate/an.fftSize,a=Math.floor(100/hz),b=Math.floor(8000/hz);
+    let mx=-200,mi=a,sum=0;for(let i=a;i<b;i++){if(fd[i]>mx){mx=fd[i];mi=i}sum+=fd[i]}
+    const avg=sum/(b-a);
+    if(mx>-40&&mx-avg>32){
+      if(!fbT||Math.abs(mi-fbIdx)>2){fbT=now;fbIdx=mi}
+      const freq=mi*hz,free=notches.find(f=>!f.used),dup=notches.some(f=>f.used&&Math.abs(Math.log2(f.frequency.value/freq))<1/12);
+      if(S.afs&&now-fbT>350&&free&&!dup){addNotch(free,freq);fbT=0}
+      else if(S.afs&&now-fbT>350&&dup){deepen(freq);fbT=now}
+      else if(S.fb&&now-fbT>1200){tripped=true;fbT=0;setOpen(false)}
+    }else fbT=0;
+  }
+  const L=(ctx.baseLatency||0)+(ctx.outputLatency||0);$('lat').textContent=L?Math.round(L*1000)+' ms':'—';
+  requestAnimationFrame(loop);
+}
+
+function addNotch(f,freq){f.used=1;f.frequency.setValueAtTime(freq,ctx.currentTime);f.gain.setTargetAtTime(-15,ctx.currentTime,.01);paintChips()}
+function deepen(freq){const f=notches.find(n=>n.used&&Math.abs(Math.log2(n.frequency.value/freq))<1/12);if(f&&f.gain.value>-30){f.gain.setTargetAtTime(f.gain.value-5,ctx.currentTime,.01);f.Q.value=Math.min(40,f.Q.value+5)}}
+function paintChips(){const u=notches.filter(f=>f.used);$('chips').innerHTML=u.length?u.map(f=>'<b>'+Math.round(f.frequency.value)+' Hz</b>').join(''):'<span class="note">Ninguno todavía</span>'}
+$('afsReset').onclick=()=>{notches.forEach(f=>{f.used=0;f.gain.value=0;f.Q.value=25});paintChips()};
+$('ng').onchange=e=>{S.ng=e.target.checked;save();paintTh()};
+$('afs').onchange=e=>{S.afs=e.target.checked;save()};
+$('th').oninput=e=>{S.th=+e.target.value;save();paintTh()};
+// mantener la pantalla encendida mientras el canal está activo
+let wl=null;async function keepAwake(){try{if('wakeLock' in navigator&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&running){keepAwake();if(ctx.state==='suspended')ctx.resume()}});
+// instalación como app
+let deferred=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('install').hidden=false});
+$('install').onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('install').hidden=true};
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(location.protocol==='file:'&&/Android|iPhone|iPad/i.test(navigator.userAgent))setStatus('En el celular, abre Altavoz desde su enlace https, no desde un archivo.','err');
+// botón grande
+big.addEventListener('pointerdown',e=>{
+  if(!running){start();return}
+  if(tripped){tripped=false;setOpen(S.mode==='open');return}
+  if(S.mode==='ptt'){big.setPointerCapture(e.pointerId);setOpen(true)}else setOpen(!open);
+});
+const pttUp=()=>{if(running&&S.mode==='ptt'&&!held)setOpen(false)};
+big.addEventListener('pointerup',pttUp);big.addEventListener('pointercancel',pttUp);
+big.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')e.preventDefault()});
+
+// modo
+$('mOpen').onclick=()=>{S.mode='open';save();paintMode();setOpen(true)};
+$('mPtt').onclick=()=>{S.mode='ptt';save();paintMode();setOpen(false)};
+
+// tecla push-to-talk
+$('keyBtn').onclick=()=>{capKey=true;$('keyBtn').textContent='Pulsa una tecla…';$('keyBtn').classList.add('wait')};
+const keyName=e=>e.code==='Space'?'Espacio':e.key.length===1?e.key.toUpperCase():e.key;
+addEventListener('keydown',e=>{
+  if(capKey){e.preventDefault();S.key=e.code;S.keyName=keyName(e);save();capKey=false;$('keyLbl').textContent=S.keyName;$('keyBtn').textContent='Cambiar tecla';$('keyBtn').classList.remove('wait');if(running)setOpen(open);return}
+  if(e.code===S.key&&S.mode==='ptt'&&running&&!e.repeat&&!/SELECT|INPUT/.test(e.target.tagName)){e.preventDefault();held=true;setOpen(true)}
+});
+addEventListener('keyup',e=>{if(e.code===S.key&&held){held=false;setOpen(false)}});
+addEventListener('blur',()=>{if(held){held=false;setOpen(false)}});
+
+// controles
+$('gain').oninput=e=>{S.gain=+e.target.value;$('gV').textContent=S.gain+' %';applyParams();save()};
+$('vol').oninput=e=>{S.vol=+e.target.value;$('vV').textContent=S.vol+' %';applyParams();save()};
+['hp','lim','fb'].forEach(k=>$(k).onchange=e=>{S[k]=e.target.checked;applyParams();save()});
+['ec','ns','agc'].forEach(k=>$(k).onchange=async e=>{S[k]=e.target.checked;save();if(running)try{await getStream()}catch(err){setStatus('Error al aplicar: '+err.message,'err')}});
+$('inSel').onchange=async e=>{S.inId=e.target.value;save();if(running)try{await getStream()}catch(err){setStatus('No se pudo usar ese micrófono','err')}};
+$('outSel').onchange=e=>{S.outId=e.target.value;save();if(running)setOut()};
+navigator.mediaDevices?.addEventListener('devicechange',()=>{if(running)listDevices()});
+if(!navigator.mediaDevices)setStatus('Abre este archivo en Chrome o Edge para usar el micrófono.','err');
+}
+</script>
+</body>
+</html>
